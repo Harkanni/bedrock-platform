@@ -13,7 +13,6 @@ variable "budget_threshold" {
 variable "notification_email" {
   description = "The email address to notify when the budget is exceeded."
   type        = string
-#   default     = "akanniaws5@gmail.com"
 }
 
 resource "aws_budgets_budget" "monthly_budget" {
