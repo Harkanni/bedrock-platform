@@ -4,12 +4,6 @@ variable "budget_limit" {
   default     = 50
 }
 
-variable "budget_threshold" {
-  description = "The budget threshold percentage."
-  type        = number
-  default     = 80
-}
-
 variable "notification_email" {
   description = "The email address to notify when the budget is exceeded."
   type        = string
