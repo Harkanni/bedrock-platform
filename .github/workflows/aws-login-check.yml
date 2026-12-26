@@ -1,0 +1,82 @@
+# Proves that GitHub can log in to AWS without stored keys, and that each
+# role only accepts the jobs it should. Terraform is added in a later stage.
+name: AWS login check
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write # lets a job request a GitHub OIDC token; grants no AWS access
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  # Pull request -> plan role. Should succeed.
+  plan-role:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      # Prints only the subject, never the token. If AWS refuses the login,
+      # compare this with the "sub" in the role's trust policy.
+      - name: Show this job's subject
+        run: |
+          curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" |
+            python3 -c 'import base64, json, sys; p = json.load(sys.stdin)["value"].split(".")[1]; print(json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4)))["sub"])'
+
+      - name: Log in as the plan role
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Show who AWS says we are
+        run: aws sts get-caller-identity
+
+  # Pull request -> apply role. AWS should refuse.
+  # Runs only after plan-role succeeds, so a refusal here means the trust
+  # policy blocked it, not that OIDC is broken.
+  apply-role-refused:
+    if: github.event_name == 'pull_request'
+    needs: plan-role
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that the role ARN is set
+        env:
+          ROLE_ARN: ${{ vars.AWS_APPLY_ROLE_ARN }}
+        run: test -n "$ROLE_ARN"
+
+      - name: Try to log in as the apply role (should fail)
+        id: attempt
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          disable-retry: true
+
+      - name: Fail if AWS let us in
+        if: steps.attempt.outcome != 'failure'
+        run: |
+          echo "::error::A pull request was able to use the apply role"
+          exit 1
+
+  # Push to main -> approval -> apply role. Should succeed.
+  apply-role:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: production # waits for approval and changes the token's subject
+    steps:
+      - name: Log in as the apply role
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Show who AWS says we are
+        run: aws sts get-caller-identity
