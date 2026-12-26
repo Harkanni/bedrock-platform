@@ -1,11 +1,9 @@
-# Proves that GitHub can log in to AWS without stored keys, and that each
-# role only accepts the jobs it should. Terraform is added in a later stage.
+# Proves on every pull request that the plan role works and that the admin
+# apply role refuses pull requests. terraform.yml uses both roles for real.
 name: AWS login check
 
 on:
   pull_request:
-    branches: [main]
-  push:
     branches: [main]
 
 permissions:
@@ -65,18 +63,3 @@ jobs:
         run: |
           echo "::error::A pull request was able to use the apply role"
           exit 1
-
-  # Push to main -> approval -> apply role. Should succeed.
-  apply-role:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    environment: production # waits for approval and changes the token's subject
-    steps:
-      - name: Log in as the apply role
-        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
-        with:
-          role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Show who AWS says we are
-        run: aws sts get-caller-identity
