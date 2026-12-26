@@ -4,6 +4,36 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
+variable "vpc_cidr_block" {
+  description = "CIDR block for the VPC."
+  type        = string
+  default     = "10.20.0.0/16"
+}
+
+variable "availability_zone" {
+  description = "AWS availability zones for Project Bedrock resources"
+  type        = list(string)
+  default     = ["us-east-1a", "us-east-1b"]
+}
+
+variable "public_subnet_cidr_blocks" {
+  description = "List of CIDR blocks for public subnets."
+  type        = list(string)
+  default     = ["10.20.1.0/24", "10.20.2.0/24"]
+}
+
+variable "private_subnet_cidr_blocks" {
+  description = "List of CIDR blocks for private subnets."
+  type        = list(string)
+  default     = ["10.20.16.0/20", "10.20.32.0/20"]
+}
+
+variable "cluster_name" {
+  description = "Name of the Kubernetes cluster."
+  type        = string
+  default     = "bedrock-cluster"
+}
+
 terraform {
   required_version = "~> 1.11"
 
@@ -26,13 +56,93 @@ provider "aws" {
   }
 }
 
-# The state bucket is not declared here: bootstrap owns it. This layer only
-# uses it, through backend.tf. Each resource should have exactly one owner.
+resource "aws_vpc" "main" {
+  cidr_block           = var.vpc_cidr_block
+  enable_dns_hostnames = true
+  enable_dns_support   = true
+}
 
-# Free placeholder that proves the pipeline works. Replaced by the VPC next.
-resource "aws_ssm_parameter" "pipeline_test" {
-  name        = "/bedrock/pipeline-test"
-  description = "Placeholder used to test the Terraform pipeline"
-  type        = "String"
-  value       = "v1"
+resource "aws_subnet" "public" {
+  count = length(var.public_subnet_cidr_blocks)
+
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = var.public_subnet_cidr_blocks[count.index]
+  availability_zone       = var.availability_zone[count.index]
+  map_public_ip_on_launch = true
+
+  tags = {
+    "kubernetes.io/role/elb"                      = "1"
+    "kubernetes.io/cluster/${var.cluster_name}" = "shared"
+  }
+}
+
+resource "aws_subnet" "private" {
+  count = length(var.private_subnet_cidr_blocks)
+
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = var.private_subnet_cidr_blocks[count.index]
+  availability_zone       = var.availability_zone[count.index]
+  map_public_ip_on_launch = false
+
+  tags = {
+    "kubernetes.io/role/internal-elb"             = "1"
+    "kubernetes.io/cluster/${var.cluster_name}" = "shared"
+  }
+}
+
+resource "aws_eip" "nat" {
+  domain = "vpc"
+}
+
+resource "aws_nat_gateway" "main" {
+  allocation_id = aws_eip.nat.id
+  subnet_id     = aws_subnet.public[0].id
+
+  depends_on = [aws_internet_gateway.main]
+}
+
+resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.main.id
+
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.main.id
+  }
+}
+
+resource "aws_internet_gateway" "main" {
+  vpc_id = aws_vpc.main.id
+}
+
+resource "aws_route_table_association" "public" {
+  count          = length(var.public_subnet_cidr_blocks)
+  subnet_id      = aws_subnet.public[count.index].id
+  route_table_id = aws_route_table.public.id
+}
+
+resource "aws_route_table" "private" {
+  vpc_id = aws_vpc.main.id
+
+  route {
+    cidr_block     = "0.0.0.0/0"
+    nat_gateway_id = aws_nat_gateway.main.id
+  }
+}
+
+resource "aws_route_table_association" "private" {
+  count          = length(var.private_subnet_cidr_blocks)
+  subnet_id      = aws_subnet.private[count.index].id
+  route_table_id = aws_route_table.private.id
+}
+
+output "vpc_id" {
+  value = aws_vpc.main.id
+}
+
+output "public_subnet_ids" {
+  value = aws_subnet.public[*].id
+}
+
+output "private_subnet_ids" {
+  value = aws_subnet.private[*].id
 }
