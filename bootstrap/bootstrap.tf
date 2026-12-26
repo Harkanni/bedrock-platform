@@ -21,6 +21,13 @@ terraform {
 
 provider "aws" {
   region = var.aws_region
+
+  default_tags {
+    tags = {
+      Project   = "bedrock-platform"
+      ManagedBy = "Terraform"
+    }
+  }
 }
 
 resource "aws_s3_bucket" "tf_state" {
@@ -28,12 +35,6 @@ resource "aws_s3_bucket" "tf_state" {
 
   lifecycle {
     prevent_destroy = true
-  }
-
-  tags = {
-    Project = "project-bedrock-tinyuka-2026-capstone"
-    Purpose = "project-bedrock-tinyuka-2026-terraform-remote-state"
-    key   = "project-bedrock-tinyuka-2026-terraform-remote-state"
   }
 }
 
