@@ -28,6 +28,12 @@ variable "private_subnet_cidr_blocks" {
   default     = ["10.20.16.0/20", "10.20.32.0/20"]
 }
 
+variable "database_subnet_cidr_blocks" {
+  description = "List of CIDR blocks for database subnets."
+  type        = list(string)
+  default     = ["10.20.100.0/20", "10.20.101.0/20"]
+}
+
 variable "cluster_name" {
   description = "Name of the Kubernetes cluster."
   type        = string
@@ -62,6 +68,8 @@ resource "aws_vpc" "main" {
   enable_dns_support   = true
 }
 
+# SUBNETS
+
 resource "aws_subnet" "public" {
   count = length(var.public_subnet_cidr_blocks)
 
@@ -90,15 +98,20 @@ resource "aws_subnet" "private" {
   }
 }
 
-resource "aws_eip" "nat" {
-  domain = "vpc"
+resource "aws_subnet" "database" {
+  count = length(var.database_subnet_cidr_blocks)
+
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = var.database_subnet_cidr_blocks[count.index]
+  availability_zone       = var.availability_zone[count.index]
+  map_public_ip_on_launch = false
 }
 
-resource "aws_nat_gateway" "main" {
-  allocation_id = aws_eip.nat.id
-  subnet_id     = aws_subnet.public[0].id
 
-  depends_on = [aws_internet_gateway.main]
+# SUBNET CONFIGURATION
+
+resource "aws_internet_gateway" "main" {
+  vpc_id = aws_vpc.main.id
 }
 
 resource "aws_route_table" "public" {
@@ -110,14 +123,22 @@ resource "aws_route_table" "public" {
   }
 }
 
-resource "aws_internet_gateway" "main" {
-  vpc_id = aws_vpc.main.id
-}
-
 resource "aws_route_table_association" "public" {
   count          = length(var.public_subnet_cidr_blocks)
+
   subnet_id      = aws_subnet.public[count.index].id
   route_table_id = aws_route_table.public.id
+}
+
+resource "aws_eip" "nat" {
+  domain = "vpc"
+}
+
+resource "aws_nat_gateway" "main" {
+  allocation_id = aws_eip.nat.id
+  subnet_id     = aws_subnet.public[0].id
+
+  depends_on = [aws_internet_gateway.main]
 }
 
 resource "aws_route_table" "private" {
@@ -131,9 +152,12 @@ resource "aws_route_table" "private" {
 
 resource "aws_route_table_association" "private" {
   count          = length(var.private_subnet_cidr_blocks)
+
   subnet_id      = aws_subnet.private[count.index].id
   route_table_id = aws_route_table.private.id
 }
+
+# OUTPUTS
 
 output "vpc_id" {
   value = aws_vpc.main.id
