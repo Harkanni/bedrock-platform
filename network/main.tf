@@ -10,12 +10,6 @@ variable "vpc_cidr_block" {
   default     = "10.20.0.0/16"
 }
 
-variable "availability_zone" {
-  description = "AWS availability zones for Project Bedrock resources"
-  type        = list(string)
-  default     = ["us-east-1a", "us-east-1b"]
-}
-
 variable "public_subnets_cidr_blocks" {
   description = "Map of Availability Zone to public subnet CIDR block"
   type        = map(string)
@@ -98,7 +92,7 @@ resource "aws_subnet" "public" {
   map_public_ip_on_launch = true
 
   tags = {
-    Name                                        = "project-bedrock-public-subnet"
+    Name                                        = "project-bedrock-public-subnet-${each.key}"
     "kubernetes.io/role/elb"                    = "1"
     "kubernetes.io/cluster/${var.cluster_name}" = "shared"
   }
@@ -113,7 +107,7 @@ resource "aws_subnet" "private" {
   map_public_ip_on_launch = false
 
   tags = {
-    Name                                        = "project-bedrock-private-subnet"
+    Name                                        = "project-bedrock-private-subnet-${each.key}"
     "kubernetes.io/role/internal-elb"           = "1"
     "kubernetes.io/cluster/${var.cluster_name}" = "shared"
   }
@@ -128,7 +122,7 @@ resource "aws_subnet" "database" {
   map_public_ip_on_launch = false
 
   tags = {
-    Name = "project-bedrock-database-subnet"
+    Name = "project-bedrock-database-subnet-${each.key}"
   }
 }
 
@@ -209,7 +203,7 @@ resource "aws_nat_gateway" "main" {
   count = var.enable_nat_gateway ? 1 : 0
 
   allocation_id = aws_eip.nat[0].id
-  subnet_id     = aws_subnet.public[0].id
+  subnet_id     = aws_subnet.public["us-east-1a"].id
 
   depends_on = [aws_internet_gateway.main]
 
@@ -263,13 +257,13 @@ output "vpc_id" {
 }
 
 output "public_subnet_ids" {
-  value = aws_subnet.public[*].id
+  value = values(aws_subnet.public)[*].id
 }
 
 output "private_subnet_ids" {
-  value = aws_subnet.private[*].id
+  value = values(aws_subnet.private)[*].id
 }
 
 output "database_subnet_ids" {
-  value = aws_subnet.database[*].id
+  value = values(aws_subnet.database)[*].id
 }
