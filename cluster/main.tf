@@ -13,6 +13,20 @@ data "terraform_remote_state" "network" {
   }
 }
 
+variable "admin_principal_arn" {
+  description = "Permanent ARN of the IAM user or role that gets kubectl admin access"
+  type        = string
+
+  validation {
+    condition = can(regex(
+      "^arn:aws:iam::[0-9]{12}:(user|role)/",
+      var.admin_principal_arn
+    ))
+
+    error_message = "Use a permanent IAM user or role ARN, not a temporary sts session ARN."
+  }
+}
+
 terraform {
   required_version = "~> 1.11"
 
@@ -80,11 +94,6 @@ resource "aws_iam_role_policy_attachment" "eks_cluster_policy_attachment" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
 }
 
-resource "aws_iam_role_policy_attachment" "eks_service_policy_attachment" {
-  role       = aws_iam_role.eks_cluster_role.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSServicePolicy"
-}
-
 resource "aws_iam_role_policy_attachment" "eks_worker_node_policy_attachment" {
   role       = aws_iam_role.eks_node_group_role.name
   policy_arn = "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy"
@@ -129,12 +138,11 @@ resource "aws_eks_cluster" "project_bedrock" {
   }
 
   access_config {
-    authentication_mode = "API_AND_CONFIG_MAP"
+    authentication_mode = "API"
   }
 
   depends_on = [
     aws_cloudwatch_log_group.eks_cluster,
-    aws_iam_role_policy_attachment.eks_cluster_policy_attachment,
     aws_iam_role_policy_attachment.eks_service_policy_attachment
   ]
 }
@@ -142,7 +150,7 @@ resource "aws_eks_cluster" "project_bedrock" {
 # Admin Access Entry for your current IAM user/role
 resource "aws_eks_access_entry" "admin_self" {
   cluster_name  = aws_eks_cluster.project_bedrock.name
-  principal_arn = data.aws_caller_identity.current.arn
+  principal_arn = var.admin_principal_arn
   type          = "STANDARD"
 }
 
