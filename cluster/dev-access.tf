@@ -36,7 +36,8 @@ resource "aws_iam_policy" "bedrock_dev_view_deny_s3_get" {
       Effect = "Deny"
 
       Action = [
-        "s3:GetObject"
+        "s3:GetObject",
+        "s3:GetObjectVersion",
       ]
 
       Resource = [
@@ -62,7 +63,7 @@ resource "aws_eks_access_entry" "dev_view" {
 # Restrict Kubernetes viewing permissions to retail-app namespace
 resource "aws_eks_access_policy_association" "dev_view" {
   cluster_name  = aws_eks_cluster.project_bedrock.name
-  principal_arn = aws_iam_role.bedrock_dev_view.arn
+  principal_arn = aws_eks_access_entry.dev_view.principal_arn
 
   policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy"
 
