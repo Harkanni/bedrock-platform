@@ -139,11 +139,12 @@ resource "aws_eks_cluster" "project_bedrock" {
 
   access_config {
     authentication_mode = "API"
+    bootstrap_cluster_creator_admin_permissions = false
   }
 
   depends_on = [
     aws_cloudwatch_log_group.eks_cluster,
-    aws_iam_role_policy_attachment.eks_service_policy_attachment
+    aws_iam_role_policy_attachment.eks_cluster_policy_attachment,
   ]
 }
 
