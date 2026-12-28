@@ -1,0 +1,17 @@
+# WHERE the passwords are: AWS Secrets Manager in us-east-1.
+#
+# There are no credentials here. The External Secrets pod gets the
+# bedrock-external-secrets role through Pod Identity (cluster/data-access.tf),
+# and that role can read only the two database secrets.
+#
+# "Cluster" means every namespace can use this store. A namespaced SecretStore
+# would be stricter, but this cluster runs only one app.
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: aws-secrets-manager
+spec:
+  provider:
+    aws:
+      service: SecretsManager
+      region: us-east-1

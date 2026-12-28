@@ -1,0 +1,49 @@
+# Our settings for the AWS retail store chart. Anything not listed here keeps
+# the chart's default, which is to store data in memory.
+#
+# Each service names a "provider" (what kind of storage) and where to find it.
+
+catalog:
+  app:
+    persistence:
+      provider: mysql
+      endpoint: project-bedrock-db1-catalog.cifwswyg8ivw.us-east-1.rds.amazonaws.com:3306
+      database: catalog
+      secret:
+        create: false # External Secrets creates it, not this chart
+        name: catalog-db
+
+orders:
+  app:
+    persistence:
+      provider: postgres
+      endpoint: project-bedrock-db2-orders.cifwswyg8ivw.us-east-1.rds.amazonaws.com:5432
+      database: orders
+      secret:
+        create: false
+        name: orders-db
+    messaging:
+      provider: rabbitmq
+  # Runs inside the cluster without a disk, so queued messages are lost if its
+  # pod restarts. Production would use a managed queue such as Amazon MQ.
+  rabbitmq:
+    create: true
+
+# No password or endpoint: the carts pod finds DynamoDB by region and gets the
+# bedrock-carts role through Pod Identity. That needs the service account to be
+# called "carts", which is the chart's default.
+cart:
+  app:
+    persistence:
+      provider: dynamodb
+      dynamodb:
+        tableName: project-bedrock-carts
+
+# Holds checkouts in progress. Same trade-off as RabbitMQ: simple and free, but
+# lost on a restart. Production would use ElastiCache.
+checkout:
+  app:
+    persistence:
+      provider: redis
+  redis:
+    create: true
