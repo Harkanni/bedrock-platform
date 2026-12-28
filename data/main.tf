@@ -49,25 +49,25 @@ resource "aws_db_subnet_group" "project_bedrock" {
 
 # Two security groups, one per database, with no rules.
 
-resource "aws_security_group" "project_bedrock_db1" {
-  name        = "project-bedrock-db1-sg"
-  description = "Security group for project-bedrock-db1"
+resource "aws_security_group" "project_bedrock_db1_catalog" {
+  name        = "project-bedrock-db1-catalog-sg"
+  description = "Security group for project-bedrock-db1-catalog"
   vpc_id      = data.terraform_remote_state.network.outputs.vpc_id
 }
 
-resource "aws_security_group" "project_bedrock_db2" {
-  name        = "project-bedrock-db2-sg"
-  description = "Security group for project-bedrock-db2"
+resource "aws_security_group" "project_bedrock_db2_orders" {
+  name        = "project-bedrock-db2-orders-sg"
+  description = "Security group for project-bedrock-db2-orders"
   vpc_id      = data.terraform_remote_state.network.outputs.vpc_id
 }
 
 # MySQL for the catalog, version 8.4, with database name catalog.
 
 resource "aws_db_instance" "project_bedrock_db1" {
-  identifier                  = "project-bedrock-db1"
+  identifier                  = "project-bedrock-db1-catalog"
   allocated_storage           = 20
   engine                      = "mysql"
-  engine_version              = "8.0.34"
+  engine_version              = "8.4"
   instance_class              = "db.t4g.micro"
   storage_encrypted           = true
   manage_master_user_password = true
@@ -76,19 +76,19 @@ resource "aws_db_instance" "project_bedrock_db1" {
   backup_retention_period     = 1
   storage_type                = "gp3"
   db_name                     = "catalog"
-  username                    = "admin"
+  username                    = "catalog_admin"
   db_subnet_group_name        = aws_db_subnet_group.project_bedrock.name
-  vpc_security_group_ids      = [aws_security_group.project_bedrock_db1.id]
+  vpc_security_group_ids      = [aws_security_group.project_bedrock_db1_catalog.id]
   skip_final_snapshot         = true
 }
 
 # PostgreSQL for orders, version 16, with database name orders.
 
 resource "aws_db_instance" "project_bedrock_db2" {
-  identifier                  = "project-bedrock-db2"
+  identifier                  = "project-bedrock-db2-orders"
   allocated_storage           = 20
   engine                      = "postgres"
-  engine_version              = "16.3"
+  engine_version              = "16"
   instance_class              = "db.t4g.micro"
   storage_encrypted           = true
   manage_master_user_password = true
@@ -97,9 +97,9 @@ resource "aws_db_instance" "project_bedrock_db2" {
   backup_retention_period     = 1
   storage_type                = "gp3"
   db_name                     = "orders"
-  username                    = "admin"
+  username                    = "orders_admin"
   db_subnet_group_name        = aws_db_subnet_group.project_bedrock.name
-  vpc_security_group_ids      = [aws_security_group.project_bedrock_db2.id]
+  vpc_security_group_ids      = [aws_security_group.project_bedrock_db2_orders.id]
   skip_final_snapshot         = true
 }
 
@@ -108,10 +108,26 @@ resource "aws_db_instance" "project_bedrock_db2" {
 resource "aws_dynamodb_table" "project_bedrock_carts" {
   name         = "project-bedrock-carts"
   billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "cart_id"
+  hash_key     = "id"
+
   attribute {
-    name = "cart_id"
+    name = "id"
     type = "S"
+  }
+
+  attribute {
+    name = "customerId"
+    type = "S"
+  }
+
+  global_secondary_index {
+    name            = "idx_global_customerId"
+    projection_type = "ALL"
+
+    key_schema {
+      attribute_name = "customerId"
+      key_type       = "HASH"
+    }
   }
 
   tags = {
@@ -121,28 +137,28 @@ resource "aws_dynamodb_table" "project_bedrock_carts" {
 
 # Outputs: each database's address, its secret ARN and security group ID, plus the table name and ARN.
 
-output "project_bedrock_db1_address" {
+output "project_bedrock_db1_catalog_address" {
   value = aws_db_instance.project_bedrock_db1.address
 }
 
-output "project_bedrock_db1_secret_arn" {
+output "project_bedrock_db1_catalog_secret_arn" {
   value = aws_db_instance.project_bedrock_db1.arn
 }
 
-output "project_bedrock_db1_security_group_id" {
-  value = aws_security_group.project_bedrock_db1.id
+output "project_bedrock_db1_catalog_security_group_id" {
+  value = aws_security_group.project_bedrock_db1_catalog.id
 }
 
-output "project_bedrock_db2_address" {
+output "project_bedrock_db2_orders_address" {
   value = aws_db_instance.project_bedrock_db2.address
 }
 
-output "project_bedrock_db2_secret_arn" {
+output "project_bedrock_db2_orders_secret_arn" {
   value = aws_db_instance.project_bedrock_db2.arn
 }
 
-output "project_bedrock_db2_security_group_id" {
-  value = aws_security_group.project_bedrock_db2.id
+output "project_bedrock_db2_orders_security_group_id" {
+  value = aws_security_group.project_bedrock_db2_orders.id
 }
 
 output "project_bedrock_carts_table_name" {
