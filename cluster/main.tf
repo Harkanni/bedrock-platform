@@ -34,6 +34,17 @@ terraform {
   }
 }
 
+provider "aws" {
+  region = var.aws_region
+
+  default_tags {
+    tags = {
+      Project   = "bedrock-platform"
+      ManagedBy = "Terraform"
+    }
+  }
+}
+
 variable "aws_region" {
   description = "AWS region for the cluster resources"
   type        = string
