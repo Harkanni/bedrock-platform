@@ -1,8 +1,11 @@
-# Pull request  -> plan both layers, posted as a comment for review.
+# Pull request  -> plan every layer, posted as a comment for review.
 # Merge to main -> manual approval, then apply.
 #
-# A merge updates what is running; it never starts or stops the cluster.
-# That is the job of cluster-power.yml, because a running cluster costs money.
+# A merge never starts the cluster: that is the job of cluster-power.yml,
+# because a running cluster costs money. If the cluster is stopped, a merge
+# leaves the databases paused too.
+#
+# Layer order: network -> data -> cluster. Each reads the ones before it.
 name: Terraform
 
 # No "paths" filter: "plan" is meant to be a required check, and a required
@@ -23,7 +26,7 @@ env:
   TF_VAR_admin_principal_arn: ${{ secrets.CLUSTER_ADMIN_ARN }}
 
 jobs:
-  # One job for both layers, so the required check keeps the name "plan".
+  # One job for all layers, so the required check keeps the name "plan".
   plan:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -76,8 +79,16 @@ jobs:
           terraform plan -lock-timeout=5m -out=tfplan
           terraform show -no-color tfplan > plan.txt
 
-      # Reads the network layer's saved outputs, so it can't see network
-      # changes made in the same pull request until those are applied.
+      # The layers below read the saved outputs of earlier layers, so they
+      # can't see changes to those in the same pull request until applied.
+      - name: Plan data
+        working-directory: data
+        run: |
+          terraform init
+          terraform validate
+          terraform plan -lock-timeout=5m -out=tfplan
+          terraform show -no-color tfplan > plan.txt
+
       - name: Plan cluster
         working-directory: cluster
         run: |
@@ -98,12 +109,12 @@ jobs:
               echo
               echo "Merging won't apply the cluster plan. It shows what **Start** would create."
             fi
-            for layer in network cluster; do
+            for layer in network data cluster; do
               echo
               echo "### Terraform plan: $layer"
               echo '```'
               # GitHub limits comments to 65,536 characters.
-              head -c 30000 "$layer/plan.txt"
+              head -c 20000 "$layer/plan.txt"
               echo
               echo '```'
             done
@@ -150,12 +161,22 @@ jobs:
           terraform init
           terraform apply -auto-approve -lock-timeout=5m
 
+      - name: Apply data
+        working-directory: data
+        run: |
+          terraform init
+          terraform apply -auto-approve -lock-timeout=5m
+
       - name: Apply cluster
         if: steps.cluster.outputs.running == 'true'
         working-directory: cluster
         run: |
           terraform init
           terraform apply -auto-approve -lock-timeout=5m
+
+      - name: Pause the databases, because the cluster is stopped
+        if: steps.cluster.outputs.running == 'false'
+        run: scripts/databases.sh stop
 
       - name: Explain why the cluster was skipped
         if: steps.cluster.outputs.running == 'false'
