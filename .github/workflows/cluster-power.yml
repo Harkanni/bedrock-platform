@@ -71,8 +71,12 @@ jobs:
         run: scripts/databases.sh wait
 
       # Stop: the reverse order. This also deletes the control plane logs.
-      # Once the app has a load balancer (Stage 5), its Ingress must be
-      # deleted first, or the load balancer is left behind and keeps billing.
+      # Kubernetes created the load balancer, not Terraform, so it has to go
+      # while the cluster is still there to delete it.
+      - name: Delete the load balancers
+        if: inputs.action == 'stop'
+        run: scripts/delete-load-balancers.sh
+
       - name: Destroy the cluster
         if: inputs.action == 'stop'
         run: terraform -chdir=cluster destroy -auto-approve -lock-timeout=5m

@@ -1,0 +1,53 @@
+# The store's public front door. The Load Balancer Controller sees this and
+# creates an Application Load Balancer in the public subnets.
+#
+#   visitor --HTTPS--> load balancer --HTTP--> ui pod (private subnet)
+#
+# HTTPS ends at the load balancer, which holds the certificate.
+#
+# This must be deleted before the cluster is, or the load balancer is left
+# behind and keeps costing money. Cluster power -> stop does that first.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ui
+  namespace: retail-app
+  annotations:
+    # internet-facing = public subnets. The default is internal.
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    # Send traffic straight to pod IPs, not through a port on every node.
+    alb.ingress.kubernetes.io/target-type: ip
+    # Listen on both ports, but only to redirect HTTP to HTTPS.
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    # Only pods that pass this check receive visitors.
+    alb.ingress.kubernetes.io/healthcheck-path: /actuator/health/readiness
+spec:
+  ingressClassName: alb
+  # The controller looks in ACM for a certificate that covers this name, so no
+  # certificate ARN is needed. To use a real domain, change it here and below.
+  tls:
+    - hosts:
+        - shop-online.test
+  rules:
+    - host: shop-online.test
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ui
+                port:
+                  number: 80
+    # No host: also answer on the load balancer's own AWS address, so the
+    # store can be shown to people without the made-up name.
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ui
+                port:
+                  number: 80
