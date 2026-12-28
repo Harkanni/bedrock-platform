@@ -11,6 +11,7 @@ data "terraform_remote_state" "network" {
 variable "admin_principal_arn" {
   description = "Permanent ARN of the IAM user or role that gets kubectl admin access"
   type        = string
+  sensitive   = true # keeps your IAM name out of public pull request comments
 
   validation {
     condition = can(regex(
