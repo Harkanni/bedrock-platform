@@ -64,41 +64,51 @@ resource "aws_security_group" "project_bedrock_db2" {
 # MySQL for the catalog, version 8.4, with database name catalog.
 
 resource "aws_db_instance" "project_bedrock_db1" {
-  identifier             = "project-bedrock-db1"
-  allocated_storage      = 20
-  engine                 = "mysql"
-  engine_version         = "8.0.34"
-  instance_class         = "db.t3.micro"
-  db_name                = "catalog"
-  username               = "admin"
-  password               = random_password.db_password.result
-  db_subnet_group_name   = aws_db_subnet_group.project_bedrock.name
-  vpc_security_group_ids = [aws_security_group.project_bedrock_db1.id]
-  skip_final_snapshot    = true
+  identifier                  = "project-bedrock-db1"
+  allocated_storage           = 20
+  engine                      = "mysql"
+  engine_version              = "8.0.34"
+  instance_class              = "db.t4g.micro"
+  storage_encrypted           = true
+  manage_master_user_password = true
+  publicly_accessible         = false
+  multi_az                    = false
+  backup_retention_period     = 1
+  storage_type                = "gp3"
+  db_name                     = "catalog"
+  username                    = "admin"
+  db_subnet_group_name        = aws_db_subnet_group.project_bedrock.name
+  vpc_security_group_ids      = [aws_security_group.project_bedrock_db1.id]
+  skip_final_snapshot         = true
 }
 
 # PostgreSQL for orders, version 16, with database name orders.
 
 resource "aws_db_instance" "project_bedrock_db2" {
-  identifier             = "project-bedrock-db2"
-  allocated_storage      = 20
-  engine                 = "postgres"
-  engine_version         = "16.3"
-  instance_class         = "db.t3.micro"
-  db_name                = "orders"
-  username               = "admin"
-  password               = random_password.db_password.result
-  db_subnet_group_name   = aws_db_subnet_group.project_bedrock.name
-  vpc_security_group_ids = [aws_security_group.project_bedrock_db2.id]
-  skip_final_snapshot    = true
+  identifier                  = "project-bedrock-db2"
+  allocated_storage           = 20
+  engine                      = "postgres"
+  engine_version              = "16.3"
+  instance_class              = "db.t4g.micro"
+  storage_encrypted           = true
+  manage_master_user_password = true
+  publicly_accessible         = false
+  multi_az                    = false
+  backup_retention_period     = 1
+  storage_type                = "gp3"
+  db_name                     = "orders"
+  username                    = "admin"
+  db_subnet_group_name        = aws_db_subnet_group.project_bedrock.name
+  vpc_security_group_ids      = [aws_security_group.project_bedrock_db2.id]
+  skip_final_snapshot         = true
 }
 
 # A DynamoDB table named project-bedrock-carts, billed per request.
 
 resource "aws_dynamodb_table" "project_bedrock_carts" {
-  name           = "project-bedrock-carts"
-  billing_mode   = "PAY_PER_REQUEST"
-  hash_key       = "cart_id"
+  name         = "project-bedrock-carts"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "cart_id"
   attribute {
     name = "cart_id"
     type = "S"
