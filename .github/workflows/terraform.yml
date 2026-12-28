@@ -112,10 +112,16 @@ jobs:
             for layer in network data cluster; do
               echo
               echo "### Terraform plan: $layer"
+              # The result goes first, so it shows even if the plan is cut off.
+              echo "**$(grep -m1 -E '^(Plan:|No changes)' "$layer/plan.txt" || echo 'See the plan below')**"
+              echo
               echo '```'
               # GitHub limits comments to 65,536 characters.
               head -c 20000 "$layer/plan.txt"
               echo
+              if [ "$(wc -c < "$layer/plan.txt")" -gt 20000 ]; then
+                echo "... cut off here. The full plan is in the workflow run's log."
+              fi
               echo '```'
             done
           } > comment.md
