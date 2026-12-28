@@ -1,8 +1,3 @@
-data "aws_caller_identity" "current" {
-    # This data source retrieves information about the AWS account and user making the request.
-    # It can be used to get the AWS account ID, user ARN, and other details.
-}
-
 data "terraform_remote_state" "network" {
   backend = "s3"
 
@@ -32,7 +27,7 @@ terraform {
 
   required_providers {
     aws = {
-      source  = "hashicorp/aws" 
+      source  = "hashicorp/aws"
       version = "~> 6.0"
     }
   }
@@ -138,7 +133,7 @@ resource "aws_eks_cluster" "project_bedrock" {
   }
 
   access_config {
-    authentication_mode = "API"
+    authentication_mode                         = "API"
     bootstrap_cluster_creator_admin_permissions = false
   }
 
