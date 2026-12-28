@@ -142,7 +142,7 @@ output "project_bedrock_db1_catalog_address" {
 }
 
 output "project_bedrock_db1_catalog_secret_arn" {
-  value = aws_db_instance.project_bedrock_db1.arn
+  value = aws_db_instance.project_bedrock_db1.master_user_secret[0].secret_arn
 }
 
 output "project_bedrock_db1_catalog_security_group_id" {
@@ -154,7 +154,7 @@ output "project_bedrock_db2_orders_address" {
 }
 
 output "project_bedrock_db2_orders_secret_arn" {
-  value = aws_db_instance.project_bedrock_db2.arn
+  value = aws_db_instance.project_bedrock_db2.master_user_secret[0].secret_arn
 }
 
 output "project_bedrock_db2_orders_security_group_id" {

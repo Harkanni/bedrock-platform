@@ -1,5 +1,8 @@
 # Start and stop buttons for the parts that cost money by the hour:
-# the NAT gateway, the EKS control plane and the nodes.
+# the NAT gateway, the EKS control plane, the nodes and the databases.
+#
+# Stop destroys the cluster and NAT, but only pauses the databases, so their
+# data is kept. AWS restarts a paused database by itself after 7 days.
 #
 # To use: Actions tab -> Cluster power -> Run workflow -> start or stop.
 name: Cluster power
@@ -54,9 +57,18 @@ jobs:
         if: inputs.action == 'start'
         run: terraform -chdir=network apply -auto-approve -lock-timeout=5m -var enable_nat_gateway=true
 
+      # They start in the background while the cluster is being created.
+      - name: Start the databases
+        if: inputs.action == 'start'
+        run: scripts/databases.sh start
+
       - name: Create the cluster
         if: inputs.action == 'start'
         run: terraform -chdir=cluster apply -auto-approve -lock-timeout=5m
+
+      - name: Wait until the databases are ready
+        if: inputs.action == 'start'
+        run: scripts/databases.sh wait
 
       # Stop: the reverse order. This also deletes the control plane logs.
       # Once the app has a load balancer (Stage 5), its Ingress must be
@@ -68,3 +80,7 @@ jobs:
       - name: Turn off NAT
         if: inputs.action == 'stop'
         run: terraform -chdir=network apply -auto-approve -lock-timeout=5m -var enable_nat_gateway=false
+
+      - name: Pause the databases
+        if: inputs.action == 'stop'
+        run: scripts/databases.sh stop
