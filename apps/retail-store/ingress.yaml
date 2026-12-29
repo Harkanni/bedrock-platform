@@ -22,6 +22,10 @@ metadata:
     alb.ingress.kubernetes.io/ssl-redirect: "443"
     # Only pods that pass this check receive visitors.
     alb.ingress.kubernetes.io/healthcheck-path: /actuator/health/readiness
+    # An answer the load balancer gives by itself, without asking a pod. 404
+    # rather than 403, so that it doesn't reveal that something is there.
+    alb.ingress.kubernetes.io/actions.not-found: >-
+      {"type":"fixed-response","fixedResponseConfig":{"contentType":"text/plain","statusCode":"404","messageBody":"Not found"}}
 spec:
   ingressClassName: alb
   # The controller looks in ACM for a certificate that covers this name, so no
@@ -29,10 +33,31 @@ spec:
   tls:
     - hosts:
         - shop-online.test
+  # The store is a demo with built-in test pages: /utility can crash a pod, and
+  # /actuator shows internal numbers. Both are blocked for every visitor, so
+  # they are listed under both rules below. The longest matching path wins.
+  #
+  # Health checks still work, because the load balancer and Kubernetes send
+  # those straight to the pods. We can still reach these pages the same way:
+  #   kubectl port-forward -n retail-app svc/ui 8080:80
   rules:
     - host: shop-online.test
       http:
         paths:
+          - path: /utility
+            pathType: Prefix
+            backend:
+              service:
+                name: not-found
+                port:
+                  name: use-annotation
+          - path: /actuator
+            pathType: Prefix
+            backend:
+              service:
+                name: not-found
+                port:
+                  name: use-annotation
           - path: /
             pathType: Prefix
             backend:
@@ -44,6 +69,20 @@ spec:
     # store can be shown to people without the made-up name.
     - http:
         paths:
+          - path: /utility
+            pathType: Prefix
+            backend:
+              service:
+                name: not-found
+                port:
+                  name: use-annotation
+          - path: /actuator
+            pathType: Prefix
+            backend:
+              service:
+                name: not-found
+                port:
+                  name: use-annotation
           - path: /
             pathType: Prefix
             backend:
