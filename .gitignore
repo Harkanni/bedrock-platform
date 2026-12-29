@@ -29,3 +29,6 @@ terraform.rc
 
 # Zip built from data/lambda on every plan
 data/lambda/*.zip
+
+# Python cache
+__pycache__/
