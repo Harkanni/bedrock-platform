@@ -26,3 +26,6 @@ terraform.rc
 
 # Explicitly track the dependency lock file
 !.terraform.lock.hcl
+
+# Zip built from data/lambda on every plan
+data/lambda/*.zip

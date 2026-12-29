@@ -1,2 +1,4 @@
-# Shell scripts must keep Linux line endings, or they break in Git Bash.
+# Keep Linux line endings on every computer. Shell scripts break without them,
+# and the Lambda zip would differ between Windows and the pipeline.
 *.sh text eol=lf
+*.py text eol=lf
