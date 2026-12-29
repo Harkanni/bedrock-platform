@@ -204,6 +204,12 @@ resource "aws_eks_node_group" "project_bedrock" {
     max_unavailable = 1
   }
 
+  # The Cluster Autoscaler changes this number while the cluster runs. Without
+  # this, the next merge would set it back to 2 in the middle of a busy period.
+  lifecycle {
+    ignore_changes = [scaling_config[0].desired_size]
+  }
+
   depends_on = [
     aws_iam_role_policy_attachment.eks_worker_node_policy_attachment,
     aws_iam_role_policy_attachment.eks_cni_policy_attachment,

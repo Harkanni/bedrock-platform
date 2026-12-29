@@ -1,0 +1,41 @@
+# Sends steady traffic to the store for 10 minutes, to watch it scale.
+#
+#   Start: kubectl apply -f scripts/load-test.yaml
+#   Watch: kubectl get hpa -n retail-app -w   (and: kubectl get nodes -w)
+#   Stop:  kubectl delete -f scripts/load-test.yaml
+#
+# It runs inside the cluster, so it tests the pods and not the load balancer.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: load-test
+  namespace: retail-app
+spec:
+  parallelism: 4
+  completions: 4
+  activeDeadlineSeconds: 600 # always stops by itself
+  ttlSecondsAfterFinished: 60
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: visitors
+          image: public.ecr.aws/docker/library/busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              # Five visitors per pod, each loading pages one after another.
+              for visitor in 1 2 3 4 5; do
+                while true; do
+                  wget -q -O /dev/null http://ui/home
+                  wget -q -O /dev/null http://ui/catalog
+                done &
+              done
+              wait
+          resources:
+            requests:
+              cpu: 100m
+              memory: 32Mi
+            limits:
+              memory: 64Mi

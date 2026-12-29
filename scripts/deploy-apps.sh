@@ -9,6 +9,7 @@ CLUSTER=project-bedrock-cluster
 REGION=us-east-1
 EXTERNAL_SECRETS_VERSION=3.0.0
 LOAD_BALANCER_CONTROLLER_VERSION=3.8.0 # keep in step with cluster/policies/
+CLUSTER_AUTOSCALER_VERSION=9.59.0 # for Kubernetes 1.35: must match the cluster
 STORE_VERSION=1.6.3
 
 cd "$(dirname "$0")/.."
@@ -22,7 +23,7 @@ vpc_id=$(aws eks describe-cluster --region "$REGION" --name "$CLUSTER" \
 # here if Terraform hasn't created the links yet.
 linked=$(aws eks list-pod-identity-associations --region "$REGION" \
   --cluster-name "$CLUSTER" --query 'associations[].serviceAccount' --output text)
-for account in aws-load-balancer-controller external-secrets carts; do
+for account in aws-load-balancer-controller cluster-autoscaler external-secrets carts; do
   if ! grep -qw -- "$account" <<<"$linked"; then
     echo "$account has no AWS role yet. Is a pipeline run on main waiting for approval?" >&2
     exit 1
@@ -40,6 +41,21 @@ helm upgrade --install aws-load-balancer-controller aws-load-balancer-controller
   --set vpcId="$vpc_id" \
   --set serviceAccount.name=aws-load-balancer-controller \
   --set enableServiceMutatorWebhook=false \
+  --wait --timeout 5m
+
+echo "==> Cluster Autoscaler"
+# It finds our nodes by a tag that EKS puts on them. Every store pod has a small
+# temporary disk, and by default that would stop it from ever removing a node.
+helm upgrade --install cluster-autoscaler cluster-autoscaler \
+  --repo https://kubernetes.github.io/autoscaler \
+  --version "$CLUSTER_AUTOSCALER_VERSION" \
+  --namespace kube-system \
+  --set fullnameOverride=cluster-autoscaler \
+  --set rbac.serviceAccount.name=cluster-autoscaler \
+  --set autoDiscovery.clusterName="$CLUSTER" \
+  --set awsRegion="$REGION" \
+  --set extraArgs.skip-nodes-with-local-storage=false \
+  --set extraArgs.scale-down-unneeded-time=5m \
   --wait --timeout 5m
 
 echo "==> External Secrets"
