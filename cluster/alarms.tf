@@ -67,20 +67,21 @@ resource "aws_cloudwatch_metric_alarm" "store_down" {
   ok_actions    = [local.alerts_topic_arn]
 }
 
-# 3. Early warning: little room left for new pods.
+# 3. Early warning: the cluster has grown as far as it is allowed to.
 #
-# Kubernetes places pods by the CPU they reserve, not the CPU they use. At 100%
-# new pods stay Pending, even if the nodes are nearly idle.
-resource "aws_cloudwatch_metric_alarm" "capacity_low" {
-  alarm_name          = "bedrock-capacity-low"
-  alarm_description   = "WARNING: over 80% of node CPU is reserved. Add a node or lower CPU requests soon."
+# The Cluster Autoscaler adds nodes by itself, up to max_size in main.tf. Once
+# it gets there, the next busy moment has nowhere to go: new pods stay Pending
+# and the store slows down.
+resource "aws_cloudwatch_metric_alarm" "nodes_at_maximum" {
+  alarm_name          = "bedrock-nodes-at-maximum"
+  alarm_description   = "WARNING: the cluster is at its maximum number of nodes. Raise max_size soon, or find out what is using them."
   namespace           = "ContainerInsights"
-  metric_name         = "node_cpu_reserved_capacity"
-  statistic           = "Average"
-  comparison_operator = "GreaterThanThreshold"
-  threshold           = 80
+  metric_name         = "cluster_node_count"
+  statistic           = "Maximum"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = aws_eks_node_group.project_bedrock.scaling_config[0].max_size
   period              = 300
-  evaluation_periods  = 3 # fifteen minutes, so short peaks don't alert
+  evaluation_periods  = 1
   treat_missing_data  = "notBreaching"
 
   dimensions = {
