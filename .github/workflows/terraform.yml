@@ -24,6 +24,7 @@ env:
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "false"
   TF_VAR_admin_principal_arn: ${{ secrets.CLUSTER_ADMIN_ARN }}
+  TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
 
 jobs:
   # One job for all layers, so the required check keeps the name "plan".
@@ -35,10 +36,14 @@ jobs:
       id-token: write      # log in to AWS with OIDC
       pull-requests: write # post the plan as a comment
     steps:
-      - name: Check that CLUSTER_ADMIN_ARN is set
+      - name: Check that the secrets are set
         run: |
           if [ -z "$TF_VAR_admin_principal_arn" ]; then
             echo "::error::Add the CLUSTER_ADMIN_ARN repository secret"
+            exit 1
+          fi
+          if [ -z "$TF_VAR_alert_email" ]; then
+            echo "::error::Add the ALERT_EMAIL repository secret"
             exit 1
           fi
 
