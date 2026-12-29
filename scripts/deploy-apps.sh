@@ -18,6 +18,17 @@ aws eks update-kubeconfig --region "$REGION" --name "$CLUSTER"
 vpc_id=$(aws eks describe-cluster --region "$REGION" --name "$CLUSTER" \
   --query cluster.resourcesVpcConfig.vpcId --output text)
 
+# Pods only get a Pod Identity role if it is linked before they start, so stop
+# here if Terraform hasn't created the links yet.
+linked=$(aws eks list-pod-identity-associations --region "$REGION" \
+  --cluster-name "$CLUSTER" --query 'associations[].serviceAccount' --output text)
+for account in aws-load-balancer-controller external-secrets carts; do
+  if ! grep -qw -- "$account" <<<"$linked"; then
+    echo "$account has no AWS role yet. Is a pipeline run on main waiting for approval?" >&2
+    exit 1
+  fi
+done
+
 echo "==> Load Balancer Controller"
 # The service account name must match cluster/load-balancer.tf.
 helm upgrade --install aws-load-balancer-controller aws-load-balancer-controller \
