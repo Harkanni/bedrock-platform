@@ -1,0 +1,215 @@
+# Which pods may talk to each other.
+#
+#   load balancer --> ui --> catalog, carts, checkout, orders
+#                            checkout --> orders, checkout-redis
+#                            orders   --> orders-rabbitmq
+#
+# By default every pod can reach every other pod, so one hacked pod could reach
+# all of them. The first rule blocks everything coming in, and each rule after
+# it opens one path that the store really uses. Rules only ever add access:
+# there is no "deny" rule and the order doesn't matter.
+#
+# They only work because cluster/network-policy.tf switches enforcement on.
+# scripts/test-network-policies.sh checks that they do.
+#
+# Ports are the ones the pods listen on (8080), not the Service ports (80).
+# Kubernetes' own health checks are always allowed.
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-incoming
+  namespace: retail-app
+spec:
+  podSelector: {} # every pod in this namespace
+  policyTypes: [Ingress]
+---
+# ui is the pod that faces the internet, so it is the most likely to be hacked.
+# It is the only one that is also limited in what it can send: it can't reach
+# the databases, Redis, RabbitMQ or the internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ui
+  namespace: retail-app
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: ui
+      app.kubernetes.io/component: service
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # The load balancer isn't a pod, so it is allowed by address: these are the
+    # public subnets from network/main.tf.
+    - from:
+        - ipBlock:
+            cidr: 10.20.1.0/24
+        - ipBlock:
+            cidr: 10.20.2.0/24
+        - podSelector:
+            matchLabels:
+              app: load-test
+      ports:
+        - port: 8080
+  egress:
+    # DNS, or ui couldn't turn the name "catalog" into an address. Forgetting
+    # this is the most common mistake: everything breaks at once.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: catalog
+              app.kubernetes.io/component: service
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: carts
+              app.kubernetes.io/component: service
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: checkout
+              app.kubernetes.io/component: service
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: orders
+              app.kubernetes.io/component: service
+      ports:
+        - port: 8080
+---
+# catalog, carts and checkout are only used by ui.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: catalog
+  namespace: retail-app
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: catalog
+      app.kubernetes.io/component: service
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ui
+              app.kubernetes.io/component: service
+      ports:
+        - port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: carts
+  namespace: retail-app
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: carts
+      app.kubernetes.io/component: service
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ui
+              app.kubernetes.io/component: service
+      ports:
+        - port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: checkout
+  namespace: retail-app
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: checkout
+      app.kubernetes.io/component: service
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ui
+              app.kubernetes.io/component: service
+      ports:
+        - port: 8080
+---
+# ui lists orders, and checkout creates them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: orders
+  namespace: retail-app
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: orders
+      app.kubernetes.io/component: service
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ui
+              app.kubernetes.io/component: service
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: checkout
+              app.kubernetes.io/component: service
+      ports:
+        - port: 8080
+---
+# Neither of these has a password that would stop another pod, so only the one
+# service that needs them may connect.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: checkout-redis
+  namespace: retail-app
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: checkout
+      app.kubernetes.io/component: redis
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: checkout
+              app.kubernetes.io/component: service
+      ports:
+        - port: 6379
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: orders-rabbitmq
+  namespace: retail-app
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: orders
+      app.kubernetes.io/component: rabbitmq
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: orders
+              app.kubernetes.io/component: service
+      ports:
+        - port: 5672

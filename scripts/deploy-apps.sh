@@ -82,6 +82,9 @@ helm upgrade --install retail-store "$chart/src/app/chart" \
   --namespace retail-app -f apps/retail-store/values.yaml \
   --wait --timeout 10m
 
+echo "==> Network policies"
+kubectl apply -f apps/retail-store/network-policies.yaml
+
 echo "==> Public address"
 kubectl apply -f apps/retail-store/ingress.yaml
 if ! kubectl wait ingress/ui -n retail-app --timeout=5m \
